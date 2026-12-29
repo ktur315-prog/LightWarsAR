@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="az">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><meta name="theme-color" content="#07111f"><title>LightWarsAR</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#07111f;color:#eafaff;font-family:system-ui,sans-serif}canvas{display:block}#hud{position:fixed;inset:0;z-index:2;pointer-events:none}#top{display:flex;justify-content:space-between;padding:14px;gap:10px}.panel{background:#061525c9;border:1px solid #58dff477;border-radius:13px;padding:10px 13px;backdrop-filter:blur(8px)}#brand{font-weight:900;letter-spacing:.12em;color:#6beaff}#score{font-size:20px;font-weight:800}#cross{position:absolute;left:50%;top:50%;width:22px;height:22px;transform:translate(-50%,-50%);border:1px solid #76efff;border-radius:50%;box-shadow:0 0 12px #00dfff}#help{position:absolute;bottom:18px;left:50%;transform:translateX(-50%);width:min(92vw,430px);text-align:center;line-height:1.4}#status{position:fixed;z-index:4;left:50%;top:50%;transform:translate(-50%,-50%);width:min(88vw,420px);padding:17px;text-align:center;border:1px solid #58dff4;border-radius:15px;background:#061525ed}#status.hide{display:none}#ar-button{position:fixed!important;z-index:5!important;left:50%!important;bottom:92px!important;transform:translateX(-50%)!important;border:1px solid #65eaff!important;border-radius:30px!important;background:#06334a!important;color:white!important;padding:13px 22px!important;font:700 15px system-ui!important}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}</script>
+</head>
+<body>
+<div id="hud"><div id="top"><div class="panel"><div id="brand">LIGHTWARS AR</div><small>WEBXR PROTOTYPE</small></div><div class="panel">XAL: <span id="score">0</span></div></div><div id="cross"></div><div id="help" class="panel">AR rejimini başladın, səthi tap və robota toxunaraq xal qazan.</div></div>
+<div id="status">WebXR hazırlanır…</div>
+<script type="module">
+import * as THREE from 'three';
+import {ARButton} from 'three/addons/webxr/ARButton.js';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+const status=document.querySelector('#status'),help=document.querySelector('#help'),scoreEl=document.querySelector('#score');
+const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,.01,30);
+const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true,powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));renderer.setSize(innerWidth,innerHeight);renderer.xr.enabled=true;renderer.outputColorSpace=THREE.SRGBColorSpace;document.body.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xffffff,0x344766,2.1));const sun=new THREE.DirectionalLight(0xffffff,1.8);sun.position.set(1,3,2);scene.add(sun);
+const reticle=new THREE.Mesh(new THREE.RingGeometry(.08,.115,32).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:0x55eaff,side:THREE.DoubleSide}));reticle.matrixAutoUpdate=false;reticle.visible=false;scene.add(reticle);
+let robotTemplate=null,mixer=null,hitSource=null,hitRequested=false,refSpace=null,score=0;
+new GLTFLoader().load('./Assets/Models/low_poly_robot_-_rigged__animated_free.glb',g=>{robotTemplate=g.scene;robotTemplate.scale.setScalar(.22);if(g.animations.length){mixer=new THREE.AnimationMixer(robotTemplate);mixer.clipAction(g.animations[0]).play()}status.innerHTML='Robot modeli yükləndi.<br><small>AR düyməsinə toxunaraq başla.</small>';setTimeout(()=>status.classList.add('hide'),2200)},undefined,e=>{console.error(e);status.textContent='Robot modeli yüklənmədi. Fayl yolunu və GitHub Pages-i yoxla.'});
+const controller=renderer.xr.getController(0);scene.add(controller);
+const raycaster=new THREE.Raycaster(),center=new THREE.Vector2(0,0);
+controller.addEventListener('select',()=>{if(!reticle.visible)return;let target=scene.getObjectByName('tagBot');if(!target){if(!robotTemplate){help.textContent='Robot modeli yüklənir…';return}target=robotTemplate.clone(true);target.name='tagBot';target.position.setFromMatrixPosition(reticle.matrix);target.quaternion.identity();scene.add(target);help.textContent='Robot yerləşdi. Nişangahı robota yönəlt və toxunaraq xal qazan.';return}raycaster.setFromCamera(center,camera);if(raycaster.intersectObject(target,true).length){score+=10;scoreEl.textContent=score;help.textContent='Uğurlu nişan! +10 xal.'}else help.textContent='Nişangahı robotun üzərinə gətir və yenidən toxun.'});
+document.body.appendChild(ARButton.createButton(renderer,{requiredFeatures:['hit-test']}));const arButton=document.querySelector('button');if(arButton)arButton.id='ar-button';
+renderer.xr.addEventListener('sessionstart',()=>{status.classList.add('hide');const session=renderer.xr.getSession();refSpace=renderer.xr.getReferenceSpace();hitRequested=false;hitSource=null;session.addEventListener('end',()=>{hitSource=null;hitRequested=false;reticle.visible=false;status.classList.remove('hide');status.textContent='AR sessiyası bitdi. Yenidən başlamaq üçün AR düyməsinə toxun.'})});
+renderer.setAnimationLoop((_,frame)=>{if(frame){const session=renderer.xr.getSession();if(session&&!hitRequested){session.requestReferenceSpace('viewer').then(s=>session.requestHitTestSource({space:s})).then(s=>hitSource=s).catch(console.error);hitRequested=true}if(hitSource&&refSpace){const results=frame.getHitTestResults(hitSource);if(results.length){reticle.visible=true;reticle.matrix.fromArray(results[0].getPose(refSpace).transform.matrix)}else reticle.visible=false}}if(mixer)mixer.update(1/60);const bot=scene.getObjectByName('tagBot');if(bot)bot.rotation.y+=.003;renderer.render(scene,camera)});
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.6))});
+if(!navigator.xr)status.innerHTML='Bu brauzerdə WebXR dəstəyi görünmür.<br><small>Uyğun Android Chrome, HTTPS və ARCore dəstəyi tələb olunur.</small>';
+</script></body></html>
